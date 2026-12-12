@@ -1,0 +1,44 @@
+# 0002 — Guardrails as SCPs at the root
+
+**Status:** accepted
+
+## Context
+
+Some rules must hold even for an administrator of a member account: the audit trail stays on,
+accounts stay in the organization, nobody creates credentials that outlive a session, and
+resources stay in the Regions the organization has agreed to use. IAM policies cannot guarantee
+this, because whoever administers an account can change its IAM policies.
+
+Service control policies are evaluated before any IAM policy of a member account and cannot be
+changed from inside it. They never apply to the management account.
+
+## Decision
+
+Two SCPs, attached at the root so they cover both OUs and every future account:
+
+- `core-guardrails` denies stopping, deleting or updating CloudTrail trails, leaving the
+  organization, and `iam:CreateUser`, `CreateAccessKey`, `CreateLoginProfile`,
+  `UpdateLoginProfile`. People come in through Identity Center, automation through roles
+  (ADR 0003); without this deny, a stolen session could mint an access key and keep access
+  after the session ends.
+- `region-lock` denies every regional action outside `eu-central-1`. Global services (IAM,
+  Organizations, Route 53, CloudFront, Budgets, Cost Explorer, STS, Identity Center…) are
+  exempted with `not_actions`, and so are ACM and KMS, because a CloudFront certificate must be
+  issued in us-east-1. Exceptions are as narrow as the need:
+  - `ml-sandbox` gets its own statement allowing `eu-central-1` and `eu-west-1`, not every
+    Region;
+  - one role, `org-alerts-lambda`, may read the trail bucket in us-east-1;
+  - in `data-pipeline`, Bedrock evaluations routed by an EU cross-Region inference profile are
+    allowed in the other EU Regions; the call itself still has to start in eu-central-1.
+
+## Consequences
+
+- Rules hold for every member account, including accounts created later, with no per-account
+  setup.
+- The management account is outside every SCP: it runs nothing, and its own access is through
+  Identity Center plus a break-glass user.
+- SCPs fail closed and have no dry run. A new deny can break a working workload; changes are
+  tried on one account or a test OU first (see [rollout](../rollout.md)). Each exception is a
+  condition with a comment explaining why it exists.
+- The credential-creation deny is also an alert source: an attempt shows up in Slack as
+  "blocked".

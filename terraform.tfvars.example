@@ -1,0 +1,28 @@
+# Copy to terraform.tfvars (gitignored) and replace every value. All values here are invented.
+
+management_account_id = "111122223333"
+org_root_id           = "r-exmp"
+
+# %s becomes the account name: aws+web-frontend@example.com, aws+automation@example.com, ...
+account_email_template = "aws+%s@example.com"
+
+workloads = {
+  web-frontend  = { environment = "prod" }
+  data-pipeline = { environment = "prod" }
+  ml-sandbox    = { environment = "dev" }
+}
+
+# Keep the username different from the break-glass IAM user's name.
+identity_center_user = {
+  username    = "platform-admin"
+  email       = "platform-admin@example.com"
+  given_name  = "Alex"
+  family_name = "Example"
+}
+
+monthly_budget_usd = {
+  org_total     = 200
+  automation    = 50
+  ml_sandbox    = 100
+  data_pipeline = 100
+}

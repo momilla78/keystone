@@ -1,0 +1,29 @@
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+.DS_Store
+
+# Python bytecode written by the Lambda tests
+__pycache__/
+*.pyc
+
+# Sensitive files: never committed
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*secret*
+*password*
+config/secrets.*
+
+# Videos: they live on the website, not in this repository (size, and metadata such as
+# date, device and location)
+*.mp4
+*.webm
+*.mov
+*.m4v
