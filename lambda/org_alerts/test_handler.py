@@ -98,9 +98,9 @@ class TestOtherInputs(Base):
         self.assertIn("Cost Ledger stopped", self.sent[0])
 
     def test_budget_sends_the_subject_and_never_the_amounts(self):
-        self.sns("Your budget is 18.52 USD", "AWS Budgets: org-total has exceeded")
+        self.sns("Your budget is 42.00 USD", "AWS Budgets: org-total has exceeded")
         self.assertIn("org-total", self.sent[0])
-        self.assertNotIn("18.52", self.sent[0])
+        self.assertNotIn("42.00", self.sent[0])
 
     def test_heartbeat(self):
         h.handler({"heartbeat": True}, None)
