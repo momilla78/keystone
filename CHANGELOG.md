@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- `region-lock` exempts `cloudfront-keyvaluestore:*`, a global service like CloudFront, in both
+  statements.
+
 ## 1.1.0
 
 - Centralized root access for the organization: new member accounts are born without root

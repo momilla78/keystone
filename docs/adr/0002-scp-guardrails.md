@@ -22,7 +22,7 @@ Two SCPs, attached at the root so they cover both OUs and every future account:
   (ADR 0003); without this deny, a stolen session could mint an access key and keep access
   after the session ends.
 - `region-lock` denies every regional action outside `eu-central-1`. Global services (IAM,
-  Organizations, Route 53, CloudFront, Budgets, Cost Explorer, STS, Identity Center…) are
+  Organizations, Route 53, CloudFront and its KeyValueStore, Budgets, Cost Explorer, STS, Identity Center…) are
   exempted with `not_actions`, and so are ACM and KMS, because a CloudFront certificate must be
   issued in us-east-1. Exceptions are as narrow as the need:
   - `ml-sandbox` gets its own statement allowing `eu-central-1` and `eu-west-1`, not every

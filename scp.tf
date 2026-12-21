@@ -59,7 +59,9 @@ resource "aws_organizations_policy_attachment" "guardrails_root" {
 # capacity or models not offered in eu-central-1.
 #
 # Global services are exempted everywhere via not_actions, since they have no
-# Region to restrict. ACM is included too: it's regional, but any CloudFront
+# Region to restrict. CloudFront KeyValueStore is global like CloudFront itself
+# (one endpoint per account, signed with SigV4A), so its calls never carry an
+# allowed Region and would otherwise be denied. ACM is included too: it's regional, but any CloudFront
 # custom-domain certificate must be requested in us-east-1 specifically,
 # regardless of where the rest of the workload's resources live.
 # kms:* is exempted for the same reason: issuing that certificate needs several
@@ -76,6 +78,7 @@ data "aws_iam_policy_document" "region_lock" {
       "route53:*",
       "route53domains:*",
       "cloudfront:*",
+      "cloudfront-keyvaluestore:*",
       "waf:*",
       "wafv2:*",
       "support:*",
@@ -140,6 +143,7 @@ data "aws_iam_policy_document" "region_lock" {
       "route53:*",
       "route53domains:*",
       "cloudfront:*",
+      "cloudfront-keyvaluestore:*",
       "waf:*",
       "wafv2:*",
       "support:*",
