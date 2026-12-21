@@ -18,6 +18,9 @@ resource "aws_organizations_account" "workload" {
     ManagedBy   = "terraform"
   }
 
+  # An account created after this is on is born without root credentials.
+  depends_on = [aws_iam_organizations_features.root_access]
+
   lifecycle {
     prevent_destroy = true
   }
@@ -36,6 +39,9 @@ resource "aws_organizations_account" "automation" {
     Owner       = "platform-team"
     ManagedBy   = "terraform"
   }
+
+  # An account created after this is on is born without root credentials.
+  depends_on = [aws_iam_organizations_features.root_access]
 
   lifecycle {
     prevent_destroy = true
@@ -59,6 +65,9 @@ resource "aws_organizations_account" "dns" {
     Owner       = "platform-team"
     ManagedBy   = "terraform"
   }
+
+  # An account created after this is on is born without root credentials.
+  depends_on = [aws_iam_organizations_features.root_access]
 
   lifecycle {
     prevent_destroy = true

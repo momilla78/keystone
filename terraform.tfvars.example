@@ -10,7 +10,13 @@ workloads = {
   web-frontend  = { environment = "prod" }
   data-pipeline = { environment = "prod" }
   ml-sandbox    = { environment = "dev" }
+  # An account with no standing SSO access, for data nobody touches day to day:
+  # archive = { environment = "prod", standing_access = false }
 }
+
+# Only on the command line, for the one apply that needs it:
+#   terraform apply -var 'temporary_admin_access=["archive"]'
+
 
 # Keep the username different from the break-glass IAM user's name.
 identity_center_user = {

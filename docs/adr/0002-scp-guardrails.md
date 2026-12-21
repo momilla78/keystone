@@ -5,7 +5,7 @@
 ## Context
 
 Some rules must hold even for an administrator of a member account: the audit trail stays on,
-accounts stay in the organization, nobody creates credentials that outlive a session, and
+accounts stay in the organization and are not closed from inside, nobody creates credentials that outlive a session, and
 resources stay in the Regions the organization has agreed to use. IAM policies cannot guarantee
 this, because whoever administers an account can change its IAM policies.
 
@@ -17,7 +17,7 @@ changed from inside it. They never apply to the management account.
 Two SCPs, attached at the root so they cover both OUs and every future account:
 
 - `core-guardrails` denies stopping, deleting or updating CloudTrail trails, leaving the
-  organization, and `iam:CreateUser`, `CreateAccessKey`, `CreateLoginProfile`,
+  organization, closing the account itself (`account:CloseAccount`), and `iam:CreateUser`, `CreateAccessKey`, `CreateLoginProfile`,
   `UpdateLoginProfile`. People come in through Identity Center, automation through roles
   (ADR 0003); without this deny, a stolen session could mint an access key and keep access
   after the session ends.
@@ -35,6 +35,8 @@ Two SCPs, attached at the root so they cover both OUs and every future account:
 
 - Rules hold for every member account, including accounts created later, with no per-account
   setup.
+- A member account can still be closed from the management account
+  (`organizations:CloseAccount`); no SCP can cover that.
 - The management account is outside every SCP: it runs nothing, and its own access is through
   Identity Center plus a break-glass user.
 - SCPs fail closed and have no dry run. A new deny can break a working workload; changes are

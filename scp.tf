@@ -13,10 +13,15 @@ data "aws_iam_policy_document" "guardrails" {
     resources = ["*"]
   }
 
+  # A member account can neither leave nor close itself. It can still be closed
+  # from the management account (organizations:CloseAccount), which no SCP covers.
   statement {
-    sid       = "DenyLeavingOrganization"
-    effect    = "Deny"
-    actions   = ["organizations:LeaveOrganization"]
+    sid    = "DenyLeavingOrganization"
+    effect = "Deny"
+    actions = [
+      "organizations:LeaveOrganization",
+      "account:CloseAccount",
+    ]
     resources = ["*"]
   }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+- Centralized root access for the organization: new member accounts are born without root
+  credentials.
+- `core-guardrails` also denies `account:CloseAccount`: a member account cannot close itself.
+- Workloads can opt out of standing SSO access (`standing_access = false`) and get it for one
+  change through `temporary_admin_access`.
+- AWS provider `~> 6.0` in the root configuration and the bootstrap.
+
 ## 1.0.0 — initial public release
 
 First public version of Keystone: an AWS Organizations landing zone with two OUs and five member

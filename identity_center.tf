@@ -56,9 +56,14 @@ resource "aws_ssoadmin_managed_policy_attachment" "readonly" {
 }
 
 # The administrator gets ProjectAdmin on every workload account and on the
-# shared services accounts.
+# shared services accounts. A workload with standing_access = false gets it only
+# while named in temporary_admin_access, for an account that should hold data
+# nobody touches day to day, such as long-term archives.
 resource "aws_ssoadmin_account_assignment" "workload_admin" {
-  for_each = var.workloads
+  for_each = {
+    for name, workload in var.workloads : name => workload
+    if workload.standing_access || contains(var.temporary_admin_access, name)
+  }
 
   provider           = aws.identity_center
   instance_arn       = tolist(data.aws_ssoadmin_instances.this.arns)[0]

@@ -30,9 +30,10 @@ variable "account_email_template" {
 }
 
 variable "workloads" {
-  description = "Workload accounts created under the Workloads OU, one account per workload"
+  description = "Workload accounts created under the Workloads OU, one account per workload. standing_access = false leaves an account with no SSO assignment (see temporary_admin_access)"
   type = map(object({
-    environment = string
+    environment     = string
+    standing_access = optional(bool, true)
   }))
   default = {
     web-frontend = {
@@ -45,6 +46,12 @@ variable "workloads" {
       environment = "dev"
     }
   }
+}
+
+variable "temporary_admin_access" {
+  description = "Workloads with standing_access = false that get ProjectAdmin for now. Pass it on the command line only for the change that needs it; the next plain apply removes the assignment"
+  type        = set(string)
+  default     = []
 }
 
 variable "identity_center_user" {

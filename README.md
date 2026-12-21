@@ -62,10 +62,10 @@ flowchart TB
 
 | Layer | What | File |
 |---|---|---|
-| Organization | The organization (created or imported), two OUs | [`organizations.tf`](organizations.tf) |
+| Organization | The organization (created or imported), two OUs, centralized root access: new accounts are born without root credentials | [`organizations.tf`](organizations.tf) |
 | Accounts | Three workload accounts and two shared-services accounts, `prevent_destroy` | [`accounts.tf`](accounts.tf) |
-| Guardrails | Two SCPs at the root: `core-guardrails` (trail, leaving the org, long-lived IAM credentials) and `region-lock` (eu-central-1; ml-sandbox also eu-west-1) | [`scp.tf`](scp.tf) |
-| Identity | One administrator user, two permission sets, assignments on every account including management | [`identity_center.tf`](identity_center.tf) |
+| Guardrails | Two SCPs at the root: `core-guardrails` (trail, leaving or closing an account, long-lived IAM credentials) and `region-lock` (eu-central-1; ml-sandbox also eu-west-1) | [`scp.tf`](scp.tf) |
+| Identity | One administrator user, two permission sets, assignments on every account including management; a workload can opt out of standing access | [`identity_center.tf`](identity_center.tf) |
 | Audit | Organization trail, multi-Region, log file validation, S3 bucket with 400-day expiry | [`cloudtrail.tf`](cloudtrail.tf) |
 | Hub and spoke | `OrgAutomationReadOnly` in each spoke, `CostLedgerExecutionRole` in automation, `OrgCostReadOnly` in management | [`cross_account_roles.tf`](cross_account_roles.tf), [`modules/spoke_readonly_role/`](modules/spoke_readonly_role/main.tf), [`automation_hub.tf`](automation_hub.tf), [`org_cost_readonly.tf`](org_cost_readonly.tf) |
 | Cost | Four monthly budgets, one budget action that stops the data pipeline | [`budget.tf`](budget.tf), [`slack_alerts.tf`](slack_alerts.tf) |
@@ -116,7 +116,7 @@ The non-obvious choices:
 
 ## Requirements
 
-- Terraform `>= 1.5.7` (CI pins 1.5.7), AWS provider `~> 5.0`, archive provider `~> 2.0`
+- Terraform `>= 1.5.7` (CI pins 1.5.7), AWS provider `~> 6.0`, archive provider `~> 2.0`
 - Python 3.12 to run the Lambda's tests (standard library only; `boto3` is stubbed)
 - To apply for real: credentials for the management account (an Identity Center session), an
   IAM Identity Center instance already enabled with `eu-central-1` as its home Region, and the
@@ -146,7 +146,8 @@ and fill it in:
 | `management_account_id` | — | 12-digit id of the management account (trail bucket name and policy, alert messages) |
 | `org_root_id` | — | Root id of the organization, `r-xxxx`, where OUs and SCPs attach |
 | `account_email_template` | `aws+%s@example.com` | Root email of each new account; `%s` becomes the account name |
-| `workloads` | web-frontend, data-pipeline, ml-sandbox | Workload accounts and their `Environment` tag |
+| `workloads` | web-frontend, data-pipeline, ml-sandbox | Workload accounts, their `Environment` tag and `standing_access` (default `true`) |
+| `temporary_admin_access` | `[]` | Workloads without standing access that get `ProjectAdmin` for one change |
 | `identity_center_user` | — | The administrator's username, email and name |
 | `monthly_budget_usd` | 200 / 50 / 100 / 100 | Monthly limits for org total, automation, ml-sandbox, data-pipeline |
 
@@ -268,6 +269,12 @@ the whole history for personal data and credentials.
   in Cost Explorer until then.
 - **DynamoDB locking.** Terraform 1.10+ can lock with S3 alone; the table stays while the
   configuration supports 1.5.7.
+- **Root credentials of older accounts.** Centralized root access only covers accounts created
+  after it is enabled; accounts that already existed keep their root credentials until they are
+  deleted one by one.
+- **The management account is outside every guardrail.** Whoever administers it can close a
+  member account, detach the SCPs or add an SSO assignment back, including on a workload without
+  standing access.
 - Alerts arrive a few minutes late: the time CloudTrail takes to write a log file.
 
 ## Changelog
