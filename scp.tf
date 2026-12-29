@@ -68,34 +68,38 @@ resource "aws_organizations_policy_attachment" "guardrails_root" {
 # distinct KMS permissions (DescribeKey, CreateGrant and more) on the account's
 # auto-created "aws/acm" key in us-east-1, and a narrow list of KMS actions
 # breaks whenever ACM starts needing another one.
+locals {
+  global_actions = [
+    "iam:*",
+    "organizations:*",
+    "route53:*",
+    "route53domains:*",
+    "cloudfront:*",
+    "cloudfront-keyvaluestore:*",
+    "waf:*",
+    "wafv2:*",
+    "support:*",
+    "trustedadvisor:*",
+    "budgets:*",
+    "ce:*",
+    "sts:*",
+    "sso:*",
+    "sso-directory:*",
+    "identitystore:*",
+    "globalaccelerator:*",
+    "shield:*",
+    "cloudtrail:*",
+    "acm:*",
+    "kms:*",
+  ]
+}
+
 data "aws_iam_policy_document" "region_lock" {
   statement {
-    sid    = "DenyOutsideAllowedRegion"
-    effect = "Deny"
-    not_actions = [
-      "iam:*",
-      "organizations:*",
-      "route53:*",
-      "route53domains:*",
-      "cloudfront:*",
-      "cloudfront-keyvaluestore:*",
-      "waf:*",
-      "wafv2:*",
-      "support:*",
-      "trustedadvisor:*",
-      "budgets:*",
-      "ce:*",
-      "sts:*",
-      "sso:*",
-      "sso-directory:*",
-      "identitystore:*",
-      "globalaccelerator:*",
-      "shield:*",
-      "cloudtrail:*",
-      "acm:*",
-      "kms:*",
-    ]
-    resources = ["*"]
+    sid         = "DenyOutsideAllowedRegion"
+    effect      = "Deny"
+    not_actions = local.global_actions
+    resources   = ["*"]
 
     condition {
       test     = "StringNotEquals"
@@ -132,35 +136,34 @@ data "aws_iam_policy_document" "region_lock" {
     }
   }
 
+  # The exemption above is for reading the logs in us-east-1 and nothing else, whatever
+  # is attached to that role later.
+  statement {
+    sid         = "DenyOrgAlertsOutsideItsRegion"
+    effect      = "Deny"
+    not_actions = ["s3:GetObject"]
+    resources   = ["*"]
+
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:RequestedRegion"
+      values   = ["eu-central-1"]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:PrincipalArn"
+      values   = ["arn:aws:iam::${aws_organizations_account.automation.id}:role/${local.org_alerts_role_name}"]
+    }
+  }
+
   # ml-sandbox gets two Regions, not every Region: leaving an account out of the
   # lock altogether would be the simpler rule and the weaker one.
   statement {
-    sid    = "DenyMlSandboxOutsideItsRegions"
-    effect = "Deny"
-    not_actions = [
-      "iam:*",
-      "organizations:*",
-      "route53:*",
-      "route53domains:*",
-      "cloudfront:*",
-      "cloudfront-keyvaluestore:*",
-      "waf:*",
-      "wafv2:*",
-      "support:*",
-      "trustedadvisor:*",
-      "budgets:*",
-      "ce:*",
-      "sts:*",
-      "sso:*",
-      "sso-directory:*",
-      "identitystore:*",
-      "globalaccelerator:*",
-      "shield:*",
-      "cloudtrail:*",
-      "acm:*",
-      "kms:*",
-    ]
-    resources = ["*"]
+    sid         = "DenyMlSandboxOutsideItsRegions"
+    effect      = "Deny"
+    not_actions = local.global_actions
+    resources   = ["*"]
 
     condition {
       test     = "StringNotEquals"
@@ -184,5 +187,37 @@ resource "aws_organizations_policy" "region_lock" {
 
 resource "aws_organizations_policy_attachment" "region_lock_root" {
   policy_id = aws_organizations_policy.region_lock.id
+  target_id = var.org_root_id
+}
+
+# Resource control policy: no role of a member account can be assumed by a principal
+# outside the organization, whatever its trust policy says. AWS services are left out,
+# which includes IAM Roles Anywhere. RCPs, like SCPs, do not apply to the management
+# account, and this one does not cover SAML and OIDC federation: those are only reported
+# by org-alerts.
+resource "aws_organizations_policy" "identity_perimeter" {
+  name = "identity-perimeter"
+  type = "RESOURCE_CONTROL_POLICY"
+  content = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "DenyAssumeRoleFromOutsideTheOrg"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "sts:AssumeRole"
+      Resource  = "*"
+      Condition = {
+        StringNotEqualsIfExists = { "aws:PrincipalOrgID" = aws_organizations_organization.this.id }
+        BoolIfExists            = { "aws:PrincipalIsAWSService" = "false" }
+      }
+    }]
+  })
+
+  depends_on = [aws_organizations_organization.this]
+}
+
+# Attached at the root. Like an SCP it has no dry run: try it on one account first.
+resource "aws_organizations_policy_attachment" "identity_perimeter" {
+  policy_id = aws_organizations_policy.identity_perimeter.id
   target_id = var.org_root_id
 }

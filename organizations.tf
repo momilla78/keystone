@@ -1,6 +1,5 @@
-# To adopt an organization that already exists instead of creating one, import it
-# before the first apply:
-#   terraform import aws_organizations_organization.this o-exampleorgid
+# The organization exists before the first apply: adopt it with an import block, see the
+# README, Deployment.
 resource "aws_organizations_organization" "this" {
   # This list fully replaces whatever was set before (Terraform doesn't
   # merge it) — must include every principal already enabled, not just the
@@ -12,7 +11,7 @@ resource "aws_organizations_organization" "this" {
     "account.amazonaws.com",
     "iam.amazonaws.com",
   ]
-  enabled_policy_types = ["SERVICE_CONTROL_POLICY"]
+  enabled_policy_types = ["SERVICE_CONTROL_POLICY", "RESOURCE_CONTROL_POLICY"]
   feature_set          = "ALL"
 }
 

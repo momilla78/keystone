@@ -23,6 +23,7 @@ resource "aws_organizations_account" "workload" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [role_name] # not readable after an import: without this, replacement
   }
 }
 
@@ -45,6 +46,7 @@ resource "aws_organizations_account" "automation" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [role_name] # not readable after an import: without this, replacement
   }
 }
 
@@ -71,5 +73,6 @@ resource "aws_organizations_account" "dns" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [role_name] # not readable after an import: without this, replacement
   }
 }

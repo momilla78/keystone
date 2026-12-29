@@ -1,6 +1,6 @@
 # One organization trail, multi-Region, so every member account, current and
 # future, is covered from the day it joins. Member accounts cannot stop or
-# change it (see the guardrails in scp.tf).
+# change it: AWS lets only the management account manage an organization trail.
 
 resource "aws_s3_bucket" "cloudtrail" {
   bucket = "org-cloudtrail-${var.management_account_id}"
@@ -39,7 +39,24 @@ resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
     expiration {
       days = 400
     }
+    # With versioning on, expiration only hides an object behind a delete marker.
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
   }
+  rule {
+    id     = "clean-up-markers"
+    status = "Enabled"
+    filter {}
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+}
+
+# Written out: a reference to the trail, which needs this policy first, is a cycle.
+locals {
+  org_trail_arn = "arn:aws:cloudtrail:us-east-1:${var.management_account_id}:trail/org-trail"
 }
 
 data "aws_iam_policy_document" "cloudtrail_bucket" {
@@ -52,6 +69,11 @@ data "aws_iam_policy_document" "cloudtrail_bucket" {
       identifiers = ["cloudtrail.amazonaws.com"]
     }
     resources = [aws_s3_bucket.cloudtrail.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.org_trail_arn]
+    }
   }
 
   statement {
@@ -70,6 +92,11 @@ data "aws_iam_policy_document" "cloudtrail_bucket" {
       test     = "StringEquals"
       variable = "s3:x-amz-acl"
       values   = ["bucket-owner-full-control"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.org_trail_arn]
     }
   }
 
