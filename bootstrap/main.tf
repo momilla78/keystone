@@ -13,8 +13,8 @@ provider "aws" {
 }
 
 # Remote state backend for the main ("org") configuration. This bootstrap
-# config itself keeps local state — it only runs once to create the bucket
-# and lock table, then is not touched again. Bucket names are global: pick
+# config itself keeps local state — it only runs once to create the bucket,
+# then is not touched again. The lock is a file next to the state. Bucket names are global: pick
 # your own, and use the same one in ../backend.tf.
 
 resource "aws_s3_bucket" "terraform_state" {
@@ -43,15 +43,4 @@ resource "aws_s3_bucket_public_access_block" "terraform_state" {
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
-}
-
-resource "aws_dynamodb_table" "terraform_lock" {
-  name         = "terraform-state-lock-org"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "LockID"
-
-  attribute {
-    name = "LockID"
-    type = "S"
-  }
 }

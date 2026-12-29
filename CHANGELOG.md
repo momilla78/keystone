@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- The state is locked only with a file in S3: the DynamoDB table, deprecated in Terraform, is gone.
+  Coming from an older version: first go through 1.3.0, then run `terraform init -reconfigure` in the
+  root (the plan must show no changes), and only after that apply `bootstrap/`, which deletes the
+  table.
+
 ## 1.3.1
 
 - `scripts/check-not-ignored.sh` also fails on a file that `.gitignore` excludes but git tracks.

@@ -72,7 +72,7 @@ flowchart TB
 | Cost | Four monthly budgets, one budget action that stops the data pipeline | [`budget.tf`](budget.tf), [`slack_alerts.tf`](slack_alerts.tf) |
 | Alerts | A Lambda in automation that posts to Slack: sign-ins, credential attempts, guardrail changes, roles opened to outside accounts, budgets, alarms, a weekly heartbeat. Email when the Lambda itself fails | [`slack_alerts.tf`](slack_alerts.tf), [`lambda/org_alerts/`](lambda/org_alerts/handler.py) |
 | Plumbing | One aliased provider per member account | [`providers.tf`](providers.tf), [`cross_account_providers.tf`](cross_account_providers.tf) |
-| State | S3 bucket and DynamoDB lock table, created by a separate local-state config | [`bootstrap/`](bootstrap/main.tf), [`backend.tf`](backend.tf) |
+| State | S3 bucket, with the lock file next to the state, created by a separate local-state config | [`bootstrap/`](bootstrap/main.tf), [`backend.tf`](backend.tf) |
 
 The hub is where [Ephemeris](https://github.com/momilla78/ephemeris) runs its **Cost Ledger**:
 a daily Lambda in the automation account that assumes the spoke roles to collect cost and
@@ -234,7 +234,7 @@ An estimate for a small organization at list prices, with light activity. Check 
 | AWS Budgets | Free for budgets that only notify; the first two action-enabled budgets are free (one is used here) |
 | Alerts: Lambda, EventBridge, SNS, CloudWatch Logs | Mostly within the free tier; cents a month beyond it |
 | CloudWatch alarms (4) | Normally free: within the free tier of 10 standard alarms. About $0.10 each a month beyond it |
-| State bucket and on-demand lock table | Cents a month |
+| State bucket | Cents a month |
 
 Expected total: **under $1–2 a month**, dominated by log storage. The workloads' own
 spend is what the budgets are for; Cost Ledger's spend is accounted for in Ephemeris.
@@ -263,7 +263,7 @@ the whole history for personal data and credentials.
 .
 ├── *.tf                       root configuration (one concern per file, see Architecture)
 ├── terraform.tfvars.example   example inputs, invented values
-├── bootstrap/                 state bucket and lock table (local state)
+├── bootstrap/                 state bucket (local state)
 ├── modules/spoke_readonly_role/  the read-only role created in each spoke
 ├── lambda/org_alerts/         Slack alerts Lambda and its tests
 ├── docs/adr/                  architecture decision records
@@ -294,8 +294,6 @@ the whole history for personal data and credentials.
   only reported by the alerts.
 - **Cost allocation tags need activating** in the Billing console; the tags set here do nothing
   in Cost Explorer until then.
-- **Two locks.** The state is locked with a file in S3 (`use_lockfile`) and still with the
-  DynamoDB table, which Terraform reports as deprecated: it goes in a later version.
 - **Root credentials of older accounts.** Centralized root access only covers accounts created
   after it is enabled; accounts that already existed keep their root credentials until they are
   deleted one by one.
