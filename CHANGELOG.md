@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.0
+
+- Alerts: changes that weaken a guardrail, open a way in or touch the alert chain itself are
+  reported, and so are roles opened to an account outside the organization.
+- Alerts: one message per log file, at most 10 events, what succeeded first, in plain words; one
+  retry when Slack asks to slow down.
+- Alerts: a second way out by email (`org-alerts-fallback`) for when the Lambda fails or goes
+  quiet.
+- New RCP `identity-perimeter`: member roles cannot be assumed from outside the organization.
+- `region-lock`: outside eu-central-1 the alerts role can only read S3 objects.
+- The organization budget reaches Slack too, and also warns on actual spend.
+- Trail bucket: only `org-trail` writes to it, and old versions are deleted.
+- Cost permissions the job never used are gone from its two roles.
+- Deployment: the organization is adopted with an `import` block, since `terraform import` cannot
+  run before the accounts exist; `role_name` is ignored after an import.
+- Docs: the automatic stop ends when the next budget period starts.
+- CI: every action pinned to a commit.
+
 ## 1.1.1
 
 - `region-lock` exempts `cloudfront-keyvaluestore:*`, a global service like CloudFront, in both

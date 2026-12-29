@@ -21,18 +21,18 @@ roles, the phases, the risks, and how progress would be measured.
    and access keys in it, and the Regions actually in use (Cost Explorer by Region and the
    trail, not memory). Output: an account map, a list of long-lived credentials, and the exact
    Region exceptions the region lock will need.
-2. **Foundation, 2 weeks.** Bootstrap the state, adopt the organization (`terraform import`),
+2. **Foundation, 2 weeks.** Bootstrap the state, adopt the organization (an `import` block),
    enable Identity Center, create the two OUs and the organization trail, and give every
    administrator Identity Center access to the management account. No SCP yet. Exit when
    nobody needs a static key to administer the organization.
 3. **Guardrails on a test OU, 1–2 weeks.** Attach `core-guardrails` and `region-lock` to a test
-   OU holding one sandbox account; run each workload's deployment there. SCPs have no dry run,
-   so this is the dry run. Every new exception is written as a narrow condition with its reason.
+   OU holding one sandbox account, then `identity-perimeter`; run each workload's deployment
+   there. SCPs and RCPs have no dry run, so this is the dry run. Every new exception is written as a narrow condition with its reason.
 4. **Migration waves, 1 week per wave.** Move accounts into the OUs one wave at a time, least
    critical first. Before each wave: replace the account's IAM users and keys with Identity
    Center and roles. After each wave: the owner confirms deployments and scheduled jobs work.
    New workloads get a new account from `var.workloads` rather than a corner of an old one.
-5. **Enforcement.** Attach the SCPs at the root, switch on the alerts and the budgets, delete the
+5. **Enforcement.** Attach the SCPs and the RCP at the root, switch on the alerts and the budgets, delete the
    last access keys. From here an attempt to create one shows up in the alerts channel as
    "blocked".
 6. **Steady state.** A weekly look at the alerts and budgets; a quarterly review of SCP
@@ -48,6 +48,7 @@ roles, the phases, the risks, and how progress would be measured.
 | Locked out of the management account | Low | Very high | Break-glass IAM user with MFA and no key, credentials held by two people, tested every quarter |
 | An account created by mistake | Low | Medium | `prevent_destroy`, plan reviewed before apply; closing it takes a 90-day post-closure period |
 | Root emails of new accounts land in someone's personal inbox | Medium | High | A shared, monitored mailbox with plus addressing; never a person's address |
+| The identity perimeter cuts off a partner that assumes a role from its own account | Medium | High | List the roles that trust outside accounts in phase 1; test OU first; a named exception per partner |
 | Teams keep using old access keys | High | Medium | Phase 4 replaces keys before each wave; the alerts show any new attempt |
 | Budgets ignored because they arrive by email | Medium | Medium | Same alerts in a chat channel, subject only; the one high-risk workload gets an automatic stop |
 | Identity Center home Region chosen in a hurry | Low | Medium | It cannot be moved later: decide it in phase 2 with the data residency requirements |

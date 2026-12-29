@@ -15,9 +15,9 @@ bring back long-lived credentials.
 - Each spoke account has an `OrgAutomationReadOnly` role, from one module, that trusts only the
   automation account. Its inline policy allows exactly what the job reads:
   `tag:GetResources`, `route53:ListHostedZones` and `route53:ListResourceRecordSets`.
-- The management account has `OrgCostReadOnly`, trusted only by the execution role, with
-  billing reads (`ce:GetCostAndUsage`, `GetCostForecast`, `GetDimensionValues`, `GetTags`,
-  budgets view) and `organizations:ListAccounts`. Cost Explorer's organization-wide view is
+- The management account has `OrgCostReadOnly`, trusted only by the execution role, with the
+  three reads the job makes: `ce:GetCostAndUsage`, `ce:GetCostForecast` and
+  `organizations:ListAccounts`. Cost Explorer's organization-wide view is
   only available from the payer account, so this one role there is unavoidable; it can change
   nothing.
 

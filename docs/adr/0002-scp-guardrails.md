@@ -1,4 +1,4 @@
-# 0002 — Guardrails as SCPs at the root
+# 0002 — Guardrails as SCPs, and one RCP, at the root
 
 **Status:** accepted
 
@@ -27,9 +27,17 @@ Two SCPs, attached at the root so they cover both OUs and every future account:
   issued in us-east-1. Exceptions are as narrow as the need:
   - `ml-sandbox` gets its own statement allowing `eu-central-1` and `eu-west-1`, not every
     Region;
-  - one role, `org-alerts-lambda`, may read the trail bucket in us-east-1;
+  - one role, `org-alerts-lambda`, may read the trail bucket in us-east-1. A statement of its
+    own denies it everything but `s3:GetObject` outside eu-central-1, so the exemption does not
+    grow with the role's policy;
   - in `data-pipeline`, Bedrock evaluations routed by an EU cross-Region inference profile are
     allowed in the other EU Regions; the call itself still has to start in eu-central-1.
+
+One resource control policy (RCP), also at the root. An SCP limits what the organization's own
+principals do; it says nothing about an outside principal that a role trusts by mistake.
+`identity-perimeter` denies `sts:AssumeRole` on every member role to anyone outside the
+organization, whatever the role's trust policy says. AWS services are left out, or no Lambda
+could start.
 
 ## Consequences
 
@@ -37,9 +45,12 @@ Two SCPs, attached at the root so they cover both OUs and every future account:
   setup.
 - A member account can still be closed from the management account
   (`organizations:CloseAccount`); no SCP can cover that.
-- The management account is outside every SCP: it runs nothing, and its own access is through
-  Identity Center plus a break-glass user.
-- SCPs fail closed and have no dry run. A new deny can break a working workload; changes are
+- The management account is outside every SCP and RCP: it runs nothing, and its own access is through
+  Identity Center plus a break-glass user. There an alert is the only control, so every change
+  to a guardrail is reported in Slack, legitimate ones included.
+- A partner that must assume a role from its own account needs an explicit exception in
+  `identity-perimeter`. SAML and OIDC federation is not covered, only reported.
+- SCPs and RCPs fail closed and have no dry run. A new deny can break a working workload; changes are
   tried on one account or a test OU first (see [rollout](../rollout.md)). Each exception is a
   condition with a comment explaining why it exists.
 - The credential-creation deny is also an alert source: an attempt shows up in Slack as
