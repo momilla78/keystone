@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- `scripts/check-not-ignored.sh` also fails on a file that `.gitignore` excludes but git tracks.
+- Dependabot proposes updates to the actions and the providers once a month.
+
 ## 1.3.0
 
 - Terraform 1.11 or later (was 1.5.7), CI on 1.17.3. It reads Identity Center profiles in the
