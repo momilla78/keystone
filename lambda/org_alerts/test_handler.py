@@ -5,6 +5,7 @@ gets sent, which is the part that can go wrong silently.
 """
 
 import gzip
+import io
 import json
 import os
 import sys
@@ -170,12 +171,152 @@ class TestCredentials(Base):
         self.assertNotIn("<!channel>", self.sent[0])
 
 
+def call(source, name, params=None, error=None, **extra):
+    record = iam_call(name, error=error)
+    record.update(eventSource=source, requestParameters=params, **extra)
+    return record
+
+
+class TestGuardrails(Base):
+    def feed(self, *records):
+        h._read_log = lambda bucket, key: list(records)
+        h.handler(trail_event(), None)
+
+    def test_every_watched_change_is_sent(self):
+        for source, names in h.WATCHED_CHANGES.items():
+            for name in names:
+                with self.subTest(source=source, name=name):
+                    self.sent.clear()
+                    self.feed(call(source, name))
+                    self.assertEqual(len(self.sent), 1)
+                    for part in (name, "management", "platform-admin", "203.0.113.9"):
+                        self.assertIn(part, self.sent[0])
+
+    def test_message_says_what_where_who_when_in_plain_words(self):
+        record = call("lambda.amazonaws.com", "UpdateFunctionCode20150331v2", {"functionName": "org-alerts"},
+                      eventTime="2026-01-15T10:00:00Z")
+        record["userIdentity"] = {"type": "AssumedRole", "arn": "arn:aws:sts::1:assumed-role/x/terraform"}
+        self.feed(record)
+        self.assertEqual(self.sent[0], (
+            ":rotating_light: *Program that sends these alerts updated*\n"
+            "• Account: management\n• Who: terraform, from 203.0.113.9\n"
+            "• When: <!date^1768471200^{date_num} at {time}|2026-01-15T10:00:00Z>\n"
+            "• Outcome: succeeded (`UpdateFunctionCode`)\n\n" + h.HINT))
+
+    def test_a_session_without_a_name_is_explained(self):
+        record = call("sts.amazonaws.com", "AssumeRoot", eventTime="<!channel>")
+        record["userIdentity"] = {"type": "AssumedRole", "arn": "arn:aws:sts::1:assumed-role/x/aws-go-sdk-17"}
+        self.feed(record)
+        self.assertIn("a program without a name (aws-go-sdk)", self.sent[0])
+        self.assertNotIn("<!channel>", self.sent[0])
+
+    def test_changes_to_the_alert_chain_are_sent(self):
+        for record in (
+                call("s3.amazonaws.com", "PutBucketPolicy", {"bucketName": "b"}),
+                call("events.amazonaws.com", "DisableRule", {"name": "org-alerts-forward"}),
+                call("events.amazonaws.com", "RemoveTargets", {"rule": "org-alerts-trail"}),
+                call("monitoring.amazonaws.com", "DeleteAlarms", {"alarmNames": ["x", "org-alerts-silent"]}),
+                call("ssm.amazonaws.com", "PutParameter", {"name": h.WEBHOOK_PARAMETER}),
+                call("lambda.amazonaws.com", "UpdateFunctionCode20150331v2", {"functionName": "org-alerts"}),
+                call("lambda.amazonaws.com", "DeleteFunction20150331", {
+                    "functionName": "arn:aws:lambda:eu-central-1:111122223333:function:org-alerts"})):
+            with self.subTest(record["eventName"]):
+                self.sent.clear()
+                self.feed(record)
+                self.assertEqual(len(self.sent), 1)
+
+    def test_the_same_calls_elsewhere_stay_quiet(self):
+        self.feed(
+            call("s3.amazonaws.com", "PutBucketPolicy", {"bucketName": "other"}),
+            call("events.amazonaws.com", "DisableRule", {"name": "other"}),
+            call("lambda.amazonaws.com", "UpdateFunctionCode20150331v2", {"functionName": "other"}),
+            call("monitoring.amazonaws.com", "DeleteAlarms", {"alarmNames": ["other"]}),
+            call("s3.amazonaws.com", "PutBucketPolicy"),
+            call("sso.amazonaws.com", "ListAccountAssignments"))
+        self.assertEqual(self.sent, [])
+
+    def trust(self, principal, name="CreateRole", field="assumeRolePolicyDocument"):
+        self.sent.clear()
+        self.feed(call("iam.amazonaws.com", name, {field: json.dumps(
+            {"Statement": [{"Effect": "Allow", "Principal": principal, "Action": "sts:AssumeRole"}]})}))
+        return len(self.sent)
+
+    def test_role_trusting_an_outside_account_is_sent(self):
+        self.assertEqual(self.trust({"AWS": "arn:aws:iam::444455556666:root"}), 1)
+        self.assertEqual(self.trust({"AWS": ["111122223333", "444455556666"]}), 1)
+        self.assertEqual(self.trust("*"), 1)
+        self.assertEqual(self.trust({"AWS": "*"}, "UpdateAssumeRolePolicy", "policyDocument"), 1)
+
+    def test_role_trusting_the_organization_or_a_service_stays_quiet(self):
+        self.assertEqual(self.trust({"AWS": "arn:aws:iam::111122223333:root"}), 0)
+        self.assertEqual(self.trust({"Service": "lambda.amazonaws.com"}), 0)
+
+    def test_unreadable_trust_policy_is_sent(self):
+        self.feed(call("iam.amazonaws.com", "CreateRole", {"assumeRolePolicyDocument": "{"}))
+        self.assertEqual(len(self.sent), 1)
+
+
+class TestOneMessagePerFile(Base):
+    def feed(self, *records):
+        h._read_log = lambda bucket, key: list(records)
+        h.handler(trail_event(), None)
+
+    def test_fifty_failures_do_not_hide_the_success(self):
+        self.feed(*[login(outcome="Failure") for _ in range(50)], login())
+        self.assertEqual(len(self.sent), 1)
+        items = self.sent[0].split("\n\n")
+        self.assertEqual(len(items), h.MAX_ITEMS + 2)
+        self.assertIn("succeeded", items[0])
+        self.assertIn("41 more", items[-2])
+        self.assertEqual(items[-1], h.HINT)
+
+    def test_a_null_identity_does_not_drop_the_file(self):
+        self.feed({"eventName": "ConsoleLogin", "userIdentity": None}, None, login())
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("succeeded", self.sent[0])
+
+    def test_nothing_to_say_sends_nothing(self):
+        self.feed(iam_call("ListUsers"))
+        self.assertEqual(self.sent, [])
+
+
 class TestPost(unittest.TestCase):
     def setUp(self):
-        self.saved = h._webhook, h.urllib.request.urlopen
+        self.saved = h._webhook, h.urllib.request.urlopen, h.time.sleep
+        self.waits = []
+        h.time.sleep = self.waits.append
 
     def tearDown(self):
-        h._webhook, h.urllib.request.urlopen = self.saved
+        h._webhook, h.urllib.request.urlopen, h.time.sleep = self.saved
+
+    def answer(self, *codes, wait="3"):
+        """Each call to Slack takes the next code; 200 is accepted."""
+        h._webhook = WEBHOOK
+        left = list(codes)
+
+        def urlopen(request, timeout):
+            code = left.pop(0)
+            if code != 200:
+                raise h.urllib.error.HTTPError(request.full_url, code, "x", {"Retry-After": wait}, None)
+            return io.BytesIO()
+        h.urllib.request.urlopen = urlopen
+        return left
+
+    def test_rate_limit_waits_once_and_sends(self):
+        left = self.answer(429, 200)
+        h.post("hello")
+        self.assertEqual((left, self.waits), ([], [3]))
+
+    def test_second_rate_limit_raises(self):
+        self.answer(429, 429)
+        with self.assertRaises(h.SendError):
+            h.post("hello")
+
+    def test_a_long_wait_is_left_to_the_lambda_retry(self):
+        self.answer(429, 200, wait="600")
+        with self.assertRaises(h.SendError):
+            h.post("hello")
+        self.assertEqual(self.waits, [])
 
     def test_refuses_a_stored_value_that_is_not_slack(self):
         h._webhook = "https://evil.example/services/x"
