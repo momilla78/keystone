@@ -3,6 +3,7 @@
 ## 1.3.1
 
 - `scripts/check-not-ignored.sh` also fails on a file that `.gitignore` excludes but git tracks.
+- Personal data check: compiled files are read too.
 - Dependabot proposes updates to the actions and the providers once a month.
 
 ## 1.3.0
