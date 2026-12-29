@@ -3,14 +3,14 @@
 # the part that must fire anyway, from inside the organization.
 #
 #   S3 (org trail, us-east-1) ─► EventBridge (management) ─► EventBridge (automation) ─┐
+#   org budget ─► SNS (management, eu-central-1) ───────────────────────────────────────┤
 #   automation budget, alarms ─► SNS (automation) ──────────────────────────────────────┼─► Lambda ─► Slack
 #   weekly schedule ────────────────────────────────────────────────────────────────────┘
 #
-# The management account holds only what the trail bucket forces there: a rule that
-# forwards "a log file landed". Why not SNS, the obvious choice: a cross-account
+# The management account holds only what has to be there: the topic of the org budget and
+# a rule that forwards "a log file landed". Why not SNS for that too: a cross-account
 # Lambda subscription has to be requested from the Lambda's account in the topic's
-# Region, which the region lock forbids. Why the org budget stays on email: AWS
-# Budgets cannot publish to a topic in another account.
+# Region, which the region lock forbids for us-east-1.
 #
 # The webhook is not managed here, or it would sit in the state in clear. It goes
 # into SSM by hand, see the README.
@@ -68,6 +68,12 @@ data "aws_iam_policy_document" "org_alerts_permissions" {
     sid       = "ReadWebhook"
     actions   = ["ssm:GetParameter"]
     resources = ["arn:aws:ssm:eu-central-1:${aws_organizations_account.automation.id}:parameter${local.org_alerts_webhook}"]
+  }
+
+  statement {
+    sid       = "MailWhatCouldNotBeSent"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.org_alerts_fallback.arn]
   }
 
   statement {
@@ -226,10 +232,8 @@ resource "aws_lambda_permission" "org_alerts_trail" {
   source_arn    = aws_cloudwatch_event_rule.org_alerts_trail.arn
 }
 
-# The org-wide budget, in the management account. Email only: Budgets cannot
-# publish across accounts, and a topic here could not reach the Lambda (see the
-# top of this file). An org that already has one adopts it with an import block
-# instead of creating a second.
+# The org-wide budget, in the management account, with its topic below. An org that
+# already has one adopts it with an import block instead of creating a second.
 resource "aws_budgets_budget" "org_total" {
   name         = "org-total"
   budget_type  = "COST"
@@ -243,7 +247,89 @@ resource "aws_budgets_budget" "org_total" {
     threshold_type             = "PERCENTAGE"
     notification_type          = "FORECASTED"
     subscriber_email_addresses = [var.identity_center_user.email]
+    subscriber_sns_topic_arns  = [aws_sns_topic.org_budget.arn]
   }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.identity_center_user.email]
+    subscriber_sns_topic_arns  = [aws_sns_topic.org_budget.arn]
+  }
+}
+
+locals {
+  org_budget_topic = "arn:aws:sns:eu-central-1:${var.management_account_id}:org-budget"
+}
+
+data "aws_iam_policy_document" "org_budget_topic" {
+  statement {
+    sid       = "BudgetsPublish"
+    actions   = ["sns:Publish"]
+    resources = [local.org_budget_topic]
+    principals {
+      type        = "Service"
+      identifiers = ["budgets.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [var.management_account_id]
+    }
+  }
+
+  statement {
+    sid       = "AlertsLambdaSubscribes"
+    actions   = ["sns:Subscribe"]
+    resources = [local.org_budget_topic]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${aws_organizations_account.automation.id}:root"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "sns:Protocol"
+      values   = ["lambda"]
+    }
+  }
+
+  statement {
+    sid       = "OwnerManages"
+    actions   = ["sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:Subscribe", "sns:ListSubscriptionsByTopic", "sns:DeleteTopic", "sns:TagResource", "sns:UntagResource", "sns:ListTagsForResource"]
+    resources = [local.org_budget_topic]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${var.management_account_id}:root"]
+    }
+  }
+}
+
+# aws.identity_center is the management account in eu-central-1: the topic has to be in
+# that Region, the only one where the region lock lets automation subscribe.
+resource "aws_sns_topic" "org_budget" {
+  provider = aws.identity_center
+  name     = "org-budget"
+  policy   = data.aws_iam_policy_document.org_budget_topic.json
+  tags     = local.org_alerts_tags
+}
+
+resource "aws_lambda_permission" "org_alerts_from_org_budget" {
+  provider      = aws.automation
+  statement_id  = "FromOrgBudgetTopic"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.org_alerts.function_name
+  principal     = "sns.amazonaws.com"
+  source_arn    = aws_sns_topic.org_budget.arn
+}
+
+resource "aws_sns_topic_subscription" "org_alerts_org_budget" {
+  provider   = aws.automation
+  topic_arn  = aws_sns_topic.org_budget.arn
+  protocol   = "lambda"
+  endpoint   = aws_lambda_function.org_alerts.arn
+  depends_on = [aws_lambda_permission.org_alerts_from_org_budget]
 }
 
 # --- SNS in automation: its own budget and the alarms --------------------------
@@ -322,7 +408,7 @@ resource "aws_cloudwatch_metric_alarm" "cost_ledger_errors" {
 resource "aws_cloudwatch_metric_alarm" "cost_ledger_not_running" {
   provider            = aws.automation
   alarm_name          = "cost-ledger-not-running"
-  alarm_description   = "Cost Ledger has not run for over a day: schedule stopped or function removed"
+  alarm_description   = "Cost Ledger has not run for two days: schedule stopped or function removed"
   namespace           = "AWS/Lambda"
   metric_name         = "Invocations"
   dimensions          = { FunctionName = "cost-ledger" }
@@ -351,7 +437,80 @@ resource "aws_cloudwatch_metric_alarm" "org_alerts_silent" {
   threshold           = 1
   comparison_operator = "LessThanThreshold"
   treat_missing_data  = "breaching"
-  alarm_actions       = [aws_sns_topic.org_alerts_automation.arn]
+  alarm_actions       = [aws_sns_topic.org_alerts_fallback.arn]
+  tags                = local.org_alerts_tags
+}
+
+# --- second way out: email, without the Lambda ----------------------------------
+
+# An alarm about the Lambda cannot travel through the Lambda. Everything that says
+# "the Slack channel is broken" goes to this topic, whose only subscriber is a mailbox.
+resource "aws_sns_topic" "org_alerts_fallback" {
+  provider = aws.automation
+  name     = "org-alerts-fallback"
+  tags     = local.org_alerts_tags
+}
+
+data "aws_iam_policy_document" "org_alerts_fallback_topic" {
+  statement {
+    sid       = "AlarmsPublish"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.org_alerts_fallback.arn]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [aws_organizations_account.automation.id]
+    }
+  }
+}
+
+resource "aws_sns_topic_policy" "org_alerts_fallback" {
+  provider = aws.automation
+  arn      = aws_sns_topic.org_alerts_fallback.arn
+  policy   = data.aws_iam_policy_document.org_alerts_fallback_topic.json
+}
+
+resource "aws_sns_topic_subscription" "org_alerts_fallback_email" {
+  provider  = aws.automation
+  topic_arn = aws_sns_topic.org_alerts_fallback.arn
+  protocol  = "email"
+  endpoint  = var.identity_center_user.email
+}
+
+# After the two retries AWS makes, the event (with the name of the log file that was
+# not read) is mailed instead of being dropped.
+resource "aws_lambda_function_event_invoke_config" "org_alerts" {
+  provider               = aws.automation
+  function_name          = aws_lambda_function.org_alerts.function_name
+  maximum_retry_attempts = 2
+
+  destination_config {
+    on_failure {
+      destination = aws_sns_topic.org_alerts_fallback.arn
+    }
+  }
+
+  depends_on = [aws_iam_role_policy.org_alerts]
+}
+
+resource "aws_cloudwatch_metric_alarm" "org_alerts_errors" {
+  provider            = aws.automation
+  alarm_name          = "org-alerts-errors"
+  alarm_description   = "The AWS alerts Lambda is failing: Slack alerts may be missing"
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  dimensions          = { FunctionName = local.org_alerts_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.org_alerts_fallback.arn]
   tags                = local.org_alerts_tags
 }
 
