@@ -40,18 +40,6 @@ data "aws_iam_policy_document" "cost_ledger_permissions" {
     actions   = ["sts:AssumeRole"]
     resources = [aws_iam_role.org_cost_readonly.arn]
   }
-
-  statement {
-    sid    = "OwnAccountCostVisibility"
-    effect = "Allow"
-    actions = [
-      "ce:GetCostAndUsage",
-      "ce:GetCostForecast",
-      "budgets:ViewBudget",
-      "budgets:DescribeBudgets",
-    ]
-    resources = ["*"]
-  }
 }
 
 resource "aws_iam_role_policy" "cost_ledger_execution" {

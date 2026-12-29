@@ -274,7 +274,8 @@ resource "aws_budgets_budget" "data_pipeline_monthly" {
 # workload, slower (cost data lags by hours), and limited to this one role: the rest
 # of the organization and the other budgets are untouched. To undo: detach the
 # policy from the role (or "Reverse" the action in the Budgets console) once the
-# cause is understood.
+# cause is understood. It does not last: if nobody acts, AWS detaches the policy when
+# the next month starts. To keep the workload stopped, disable its schedule too.
 resource "aws_iam_policy" "data_pipeline_deny_all" {
   provider    = aws.data_pipeline
   name        = "data-pipeline-budget-stop"

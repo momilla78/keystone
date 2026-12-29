@@ -36,10 +36,6 @@ data "aws_iam_policy_document" "org_cost_readonly_permissions" {
     actions = [
       "ce:GetCostAndUsage",
       "ce:GetCostForecast",
-      "ce:GetDimensionValues",
-      "ce:GetTags",
-      "budgets:ViewBudget",
-      "budgets:DescribeBudgets",
     ]
     resources = ["*"]
   }
