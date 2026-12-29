@@ -24,6 +24,6 @@ read by the Lambda at runtime.
 - The organization's state is durable, versioned (a bad apply can be rolled back to the previous
   object) and locked against concurrent runs.
 - Backend blocks cannot use variables: the bucket name appears in two files and must match.
-- Terraform 1.10+ can lock with S3 alone; the table is kept while the configuration supports
-  1.5.7.
+- Since 1.3.0 the state is also locked with a file in S3 (`use_lockfile`, Terraform 1.11+). The
+  table is kept for the transition and goes in a later version.
 - CI never touches the backend: it runs `init -backend=false` and `validate`.

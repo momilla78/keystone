@@ -6,6 +6,7 @@ terraform {
     key            = "org/terraform.tfstate"
     region         = "eu-central-1"
     dynamodb_table = "terraform-state-lock-org"
+    use_lockfile   = true
     encrypt        = true
   }
 }

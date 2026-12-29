@@ -130,7 +130,7 @@ The non-obvious choices:
 
 ## Requirements
 
-- Terraform `>= 1.5.7` (CI pins 1.5.7), AWS provider `~> 6.0`, archive provider `~> 2.0`
+- Terraform `>= 1.11` (CI pins 1.17.3), AWS provider `~> 6.0`, archive provider `~> 2.0`
 - Python 3.12 to run the Lambda's tests (standard library only; `boto3` is stubbed)
 - To apply for real: credentials for the management account (an Identity Center session), an
   IAM Identity Center instance already enabled with `eu-central-1` as its home Region, and the
@@ -294,8 +294,8 @@ the whole history for personal data and credentials.
   only reported by the alerts.
 - **Cost allocation tags need activating** in the Billing console; the tags set here do nothing
   in Cost Explorer until then.
-- **DynamoDB locking.** Terraform 1.10+ can lock with S3 alone; the table stays while the
-  configuration supports 1.5.7.
+- **Two locks.** The state is locked with a file in S3 (`use_lockfile`) and still with the
+  DynamoDB table, which Terraform reports as deprecated: it goes in a later version.
 - **Root credentials of older accounts.** Centralized root access only covers accounts created
   after it is enabled; accounts that already existed keep their root credentials until they are
   deleted one by one.

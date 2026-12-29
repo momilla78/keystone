@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Terraform 1.11 or later (was 1.5.7), CI on 1.17.3. It reads Identity Center profiles in the
+  backend, so credentials no longer have to be exported into the shell.
+- The state is locked with a file in S3 (`use_lockfile`) next to the DynamoDB table. After the
+  update run `terraform init -reconfigure`: the plan must show no changes.
+
 ## 1.2.0
 
 - Alerts: changes that weaken a guardrail, open a way in or touch the alert chain itself are
