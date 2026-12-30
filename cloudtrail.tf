@@ -1,6 +1,6 @@
 # One organization trail, multi-Region, so every member account, current and
 # future, is covered from the day it joins. Member accounts cannot stop or
-# change it: AWS lets only the management account manage an organization trail.
+# change it: only the management account, or a delegated administrator, manages an organization trail.
 
 resource "aws_s3_bucket" "cloudtrail" {
   bucket = "org-cloudtrail-${var.management_account_id}"

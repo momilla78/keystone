@@ -217,6 +217,11 @@ class TestGuardrails(Base):
                 call("events.amazonaws.com", "RemoveTargets", {"rule": "org-alerts-trail"}),
                 call("monitoring.amazonaws.com", "DeleteAlarms", {"alarmNames": ["x", "org-alerts-silent"]}),
                 call("ssm.amazonaws.com", "PutParameter", {"name": h.WEBHOOK_PARAMETER}),
+                call("sns.amazonaws.com", "Unsubscribe", {"subscriptionArn": "arn:aws:sns:eu-central-1:x:org-alerts-fallback:0a1b"}),
+                call("sns.amazonaws.com", "DeleteTopic", {"topicArn": "arn:aws:sns:eu-central-1:x:org-alerts-fallback"}),
+                call("iam.amazonaws.com", "DeleteRolePolicy", {"roleName": "org-alerts-lambda"}),
+                call("lambda.amazonaws.com", "DeleteFunctionEventInvokeConfig", {"functionName": "org-alerts"}),
+                call("monitoring.amazonaws.com", "PutMetricAlarm", {"alarmName": "org-alerts-silent"}),
                 call("lambda.amazonaws.com", "UpdateFunctionCode20150331v2", {"functionName": "org-alerts"}),
                 call("lambda.amazonaws.com", "DeleteFunction20150331", {
                     "functionName": "arn:aws:lambda:eu-central-1:111122223333:function:org-alerts"})):
@@ -231,6 +236,9 @@ class TestGuardrails(Base):
             call("events.amazonaws.com", "DisableRule", {"name": "other"}),
             call("lambda.amazonaws.com", "UpdateFunctionCode20150331v2", {"functionName": "other"}),
             call("monitoring.amazonaws.com", "DeleteAlarms", {"alarmNames": ["other"]}),
+            call("sns.amazonaws.com", "Unsubscribe", {"subscriptionArn": "arn:aws:sns:eu-central-1:x:other:0a1b"}),
+            call("iam.amazonaws.com", "DeleteRolePolicy", {"roleName": "other"}),
+            call("monitoring.amazonaws.com", "PutMetricAlarm", {"alarmName": "other"}),
             call("s3.amazonaws.com", "PutBucketPolicy"),
             call("sso.amazonaws.com", "ListAccountAssignments"))
         self.assertEqual(self.sent, [])

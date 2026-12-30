@@ -75,7 +75,8 @@ WATCHED_CHANGES = {
     "identitystore.amazonaws.com": {
         "CreateUser": "New SSO user created",
         "UpdateUser": "SSO user changed",
-        "CreateGroupMembership": "SSO user added to a group"},
+        "CreateGroupMembership": "SSO user added to a group",
+        "PutResourcePolicy": "Permissions on the directory of SSO users changed"},
     "sso-directory.amazonaws.com": {
         "CreateUser": "New SSO user created",
         "UpdateUser": "SSO user changed",
@@ -119,8 +120,24 @@ CHAIN_CHANGES = {
         "UpdateFunctionConfiguration": "Settings of the program that sends these alerts changed",
         "DeleteFunction": "Program that sends these alerts deleted",
         "PutFunctionConcurrency": "Execution limit of the program that sends these alerts changed",
-        "RemovePermission": "Permission removed from the program that sends these alerts"}),
-    "monitoring.amazonaws.com": (("alarmNames",), {
+        "RemovePermission": "Permission removed from the program that sends these alerts",
+        "PutFunctionEventInvokeConfig": "Email for alerts that could not be sent changed",
+        "UpdateFunctionEventInvokeConfig": "Email for alerts that could not be sent changed",
+        "DeleteFunctionEventInvokeConfig": "Email for alerts that could not be sent removed"}),
+    "sns.amazonaws.com": (("topicArn", "subscriptionArn"), {
+        "DeleteTopic": "Channel of these alerts deleted",
+        "SetTopicAttributes": "Settings of a channel of these alerts changed",
+        "Unsubscribe": "Recipient of these alerts removed"}),
+    "iam.amazonaws.com": (("roleName",), {
+        "PutRolePolicy": "Permissions of the program that sends these alerts changed",
+        "DeleteRolePolicy": "Permissions of the program that sends these alerts removed",
+        "AttachRolePolicy": "Permissions of the program that sends these alerts changed",
+        "DetachRolePolicy": "Permissions of the program that sends these alerts removed",
+        "PutRolePermissionsBoundary": "Permissions of the program that sends these alerts limited",
+        "UpdateAssumeRolePolicy": "Changed who can use the role of the program that sends these alerts",
+        "DeleteRole": "Role of the program that sends these alerts deleted"}),
+    "monitoring.amazonaws.com": (("alarmNames", "alarmName"), {
+        "PutMetricAlarm": "Alarm that watches these alerts changed",
         "DeleteAlarms": "Alarm that watches these alerts deleted",
         "DisableAlarmActions": "Alarm that watches these alerts silenced"}),
     "ssm.amazonaws.com": (("name",), {
@@ -135,7 +152,7 @@ CREDENTIAL_TITLES = {
     "CreateAccessKey": "New long-lived access key created",
     "CreateLoginProfile": "Console password created for an IAM user",
     "UpdateLoginProfile": "Console password changed for an IAM user"}
-HINT = ("_Was it you, or was an apply running? Then it is expected. "
+HINT = ("_Was it you, or was an apply running? Then it is expected, except for a root key. "
         "Otherwise open the AWS console and check now._")
 MAX_ITEMS = 10
 MAX_FIELD = 200
@@ -309,8 +326,8 @@ def _touches_chain(record, fields, bucket):
         return bucket in names
     if source == "ssm.amazonaws.com":
         return WEBHOOK_PARAMETER in names
-    # A Lambda may be named by its ARN.
-    return any(str(name).rsplit(":function:", 1)[-1].startswith("org-alerts") for name in names)
+    # By name or by ARN: in an ARN the name is one of the parts between colons.
+    return any(part.startswith("org-alerts") for name in names for part in str(name).split(":"))
 
 
 def guardrail_changes(records, bucket):

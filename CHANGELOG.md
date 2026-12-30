@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1
+
+- Alerts: turning off the email fallback, its topic, the alarms or the permissions of the alert
+  function is now reported too, and so is a change to the permissions on the directory of SSO users.
+- The closing hint no longer calls an alert about a root key expected.
+- Personal data check: a term with accents is found whatever its case.
+
 ## 1.4.0
 
 - The state is locked only with a file in S3: the DynamoDB table, deprecated in Terraform, is gone.
